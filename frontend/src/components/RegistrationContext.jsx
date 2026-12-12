@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 
 const RegistrationContext = createContext(undefined);
@@ -8,13 +8,18 @@ export function RegistrationProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
 
   // 1. Fetch real pending registrations from Postgres
-  const fetchRequests = async () => {
+  const fetchRequests = useCallback(async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.get('http://localhost:5000/api/registrations/pending', {
+      console.log("fetchRequests called. Token exists:", !!token);
+      const res = await axios.get('http://localhost:5000/api/registrations/all', {
         headers: { Authorization: `Bearer ${token}` }
-      }).catch(() => ({ data: null }));
+      }).catch((err) => {
+        console.error("fetchRequests axios error:", err);
+        return { data: null };
+      });
 
+      console.log("fetchRequests response:", res.data);
       const liveData = res.data || [];
       setRegistrationRequests(liveData);
     } catch (error) {
@@ -22,7 +27,7 @@ export function RegistrationProvider({ children }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchRequests();
@@ -45,7 +50,7 @@ export function RegistrationProvider({ children }) {
   const approveRequest = async (id) => {
     try {
       const token = localStorage.getItem('token');
-      await axios.post(`http://localhost:5000/api/registrations/${id}/approve`, {}, {
+      await axios.put(`http://localhost:5000/api/registrations/${id}/approve`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       await fetchRequests(); // Refresh the list
@@ -59,7 +64,7 @@ export function RegistrationProvider({ children }) {
   const rejectRequest = async (id) => {
     try {
       const token = localStorage.getItem('token');
-      await axios.post(`http://localhost:5000/api/registrations/${id}/reject`, {}, {
+      await axios.put(`http://localhost:5000/api/registrations/${id}/reject`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       await fetchRequests(); // Refresh the list
@@ -72,6 +77,7 @@ export function RegistrationProvider({ children }) {
   return (
     <RegistrationContext.Provider value={{ 
       registrationRequests, 
+      fetchRequests,
       addRegistrationRequest, 
       approveRequest, 
       rejectRequest,

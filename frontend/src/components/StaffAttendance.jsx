@@ -34,16 +34,19 @@ export function StaffAttendance() {
         const token = localStorage.getItem('token');
         // We will build this backend route later, simulating data for now to match UI
         const response = await axios.get('http://localhost:5000/api/staff', {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { Authorization: `Bearer ${token}` },
+          params: { campus: selectedCampus }
         }).catch(() => ({ data: [] })); 
 
-        // Fallback dummy data so you can test the UI immediately before we build the backend
-        const liveStaff = response.data.length > 0 ? response.data : [
-          { staffId: '1', staffName: 'Sabeen Fatima', role: 'Coordinator', campus: 'North Campus' },
-          { staffId: '2', staffName: 'Syeda Mehak', role: 'Teacher', campus: 'North Campus' },
-          { staffId: '3', staffName: 'Ms. Seema Batool', role: 'Teacher', campus: 'North Campus' },
-          { staffId: '4', staffName: 'Ms. Heera Abid', role: 'Teacher', campus: 'South Campus' },
-        ];
+        const apiStaff = response.data.map(s => ({
+          staffId: s.id,
+          staffName: s.name || s.full_name,
+          role: s.role || s.designation || 'Staff',
+          campus: s.campus || s.campus_name
+        }));
+
+        // Remove dummy data and use the actual API data
+        const liveStaff = apiStaff;
 
         const campusStaff = liveStaff.filter(s => selectedCampus === 'Both' || selectedCampus === 'All Campuses' || s.campus.includes(selectedCampus));
         setAllStaff(campusStaff);
@@ -61,19 +64,48 @@ export function StaffAttendance() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, selectedCampus, allStaff]);
 
-  const loadAttendance = (date, campus) => {
-    const saved = savedAttendance.find((s) => s.date === date && s.campus === campus);
-    if (saved) {
-      setAttendanceRecords(saved.records.map((r) => ({ ...r })));
-      setLastSavedRecords(saved.records.map((r) => ({ ...r })));
-    } else {
-      const newRecords = allStaff.map((staff) => ({
-        staffId: staff.staffId, staffName: staff.staffName, role: staff.role, status: null,
-      }));
-      setAttendanceRecords(newRecords);
-      setLastSavedRecords(newRecords.map((r) => ({ ...r })));
+  const loadAttendance = async (date, campus) => {
+    try {
+      const token = localStorage.getItem('token');
+      const res = await axios.get('http://localhost:5000/api/staff-attendance', {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { date, campus }
+      });
+      
+      const dbRecords = res.data || [];
+      
+      if (dbRecords.length > 0) {
+        // We have historical data in the DB
+        const mergedRecords = allStaff.map(staff => {
+           const found = dbRecords.find(db => db.staff_id === staff.staffId);
+           return { ...staff, status: found ? found.status : null };
+        });
+        setAttendanceRecords(mergedRecords);
+        setLastSavedRecords(mergedRecords.map(r => ({ ...r })));
+        
+        // Update local savedAttendance state so the UI knows it's saved
+        const newSaved = savedAttendance.filter(s => !(s.date === date && s.campus === campus));
+        newSaved.push({ date, campus, records: mergedRecords });
+        setSavedAttendance(newSaved);
+      } else {
+        // No historical data, check local unsaved cache or init empty
+        const saved = savedAttendance.find((s) => s.date === date && s.campus === campus);
+        if (saved) {
+          setAttendanceRecords(saved.records.map((r) => ({ ...r })));
+          setLastSavedRecords(saved.records.map((r) => ({ ...r })));
+        } else {
+          const newRecords = allStaff.map((staff) => ({
+            staffId: staff.staffId, staffName: staff.staffName, role: staff.role, status: null,
+          }));
+          setAttendanceRecords(newRecords);
+          setLastSavedRecords(newRecords.map((r) => ({ ...r })));
+        }
+      }
+      setHasUnsavedChanges(false);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to load attendance records');
     }
-    setHasUnsavedChanges(false);
   };
 
   const checkUnsavedChanges = (records) => setHasUnsavedChanges(JSON.stringify(records) !== JSON.stringify(lastSavedRecords));
@@ -103,18 +135,32 @@ export function StaffAttendance() {
     toast.info('Attendance Reset', { description: 'Reverted to last saved state' });
   };
 
-  const handleSubmitAttendance = () => {
+  const handleSubmitAttendance = async () => {
     const unmarkedCount = attendanceRecords.filter((r) => r.status === null).length;
     if (unmarkedCount > 0) {
       toast.error('Incomplete Attendance', { description: `Please mark attendance for all staff. ${unmarkedCount} remaining.` });
       return;
     }
-    const newSaved = savedAttendance.filter((s) => !(s.date === selectedDate && s.campus === selectedCampus));
-    newSaved.push({ date: selectedDate, campus: selectedCampus, records: attendanceRecords.map((r) => ({ ...r })) });
     
-    setSavedAttendance(newSaved); setLastSavedRecords(attendanceRecords.map((r) => ({ ...r }))); setHasUnsavedChanges(false);
-    addAuditLog({ action: 'Staff Attendance Marked', user: currentUser.name, details: `${selectedCampus} - ${selectedDate}` });
-    toast.success('Save Successful', { description: `Marked attendance for ${attendanceRecords.length} staff members.` });
+    try {
+      const token = localStorage.getItem('token');
+      await axios.post('http://localhost:5000/api/staff-attendance', {
+        date: selectedDate,
+        campus: selectedCampus,
+        records: attendanceRecords
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      const newSaved = savedAttendance.filter((s) => !(s.date === selectedDate && s.campus === selectedCampus));
+      newSaved.push({ date: selectedDate, campus: selectedCampus, records: attendanceRecords.map((r) => ({ ...r })) });
+      
+      setSavedAttendance(newSaved); setLastSavedRecords(attendanceRecords.map((r) => ({ ...r }))); setHasUnsavedChanges(false);
+      addAuditLog({ action: 'Staff Attendance Marked', user: currentUser.name, details: `${selectedCampus} - ${selectedDate}` });
+      toast.success('Save Successful', { description: `Marked attendance for ${attendanceRecords.length} staff members.` });
+    } catch (err) {
+      toast.error('Save Error', { description: 'Failed to save staff attendance to database.' });
+    }
   };
 
   const handleOpenEditDialog = (staff) => {

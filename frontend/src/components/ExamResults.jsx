@@ -67,7 +67,7 @@ export function ExamResults() {
   const [availableClasses, setAvailableClasses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const hasUnsavedChanges = JSON.stringify(studentResults) !== JSON.stringify(lastSavedResults);
+  const hasUnsavedChanges = isNewExam || JSON.stringify(studentResults) !== JSON.stringify(lastSavedResults);
 
   // ── 1. INITIAL DATA FETCH (Exams & Classes) ──────────────────────────────
   useEffect(() => {
@@ -156,10 +156,16 @@ export function ExamResults() {
       
       // 1. Fetch real students
       const studentRes = await axios.get('http://localhost:5000/api/students', {
-        headers: { Authorization: `Bearer ${token}` },
-        params: { campus: selectedCampus, grade: newExamClass }
+        headers: { Authorization: `Bearer ${token}` }
       }).catch(() => ({ data: [] }));
-      const rosterData = studentRes.data || [];
+      let rosterData = studentRes.data || [];
+
+      // Filter to only students in the selected class and campus
+      rosterData = rosterData.filter((s) => {
+        const studentClass = s.grade_name;
+        const matchCampus = selectedCampus === 'Both' || selectedCampus === 'All Campuses' || s.campus_name === selectedCampus;
+        return matchCampus && studentClass === newExamClass;
+      });
 
       // 2. Fetch real syllabus/courses
       const courseRes = await axios.get('http://localhost:5000/api/courses', {
@@ -178,6 +184,7 @@ export function ExamResults() {
       setCurrentSubjects(courseData);
 
       const newResults = rosterData.map((s) => ({
+        photoUrl: s.photo_url,
         studentId: s.studentId || s.id,
         studentName: s.studentName || s.full_name || 'Unnamed Student',
         grNumber: s.grNumber || s.admission_number,
@@ -280,13 +287,79 @@ export function ExamResults() {
   const handleSelectStudent = (studentId, checked) => { const next = new Set(selectedStudents); checked ? next.add(studentId) : next.delete(studentId); setSelectedStudents(next); };
 
   const handleOpenReportCards = () => {
-    if (selectedStudents.size === 0) { toast.error('No Students Selected', { description: 'Select at least one student' }); return; }
+    if (studentResults.length === 0) { toast.error('No Students', { description: 'There are no students to generate report cards for.' }); return; }
     setReportCardIndex(0);
     setShowReportCard(true);
   };
 
-  const selectedStudentsList = studentResults.filter((s) => selectedStudents.has(s.studentId));
+  const selectedStudentsList = selectedStudents.size > 0 
+    ? studentResults.filter((s) => selectedStudents.has(s.studentId)) 
+    : studentResults;
   const campusExams = savedExams.filter((e) => e.campus === selectedCampus);
+
+  const renderReportCardContent = (student) => {
+    const { total, percentage, grade } = calcGrade(student);
+    const absoluteMax = currentSubjects.reduce((acc, sub) => acc + sub.maxMarks, 0);
+
+    return (
+      <div className="space-y-6 py-4 print:text-black">
+        <div className="text-center border-b-2 border-gray-200 pb-4">
+          <h3 className="text-2xl font-bold text-black">{student.studentName}</h3>
+          <p className="text-gray-600 mt-1">GR: {student.grNumber}</p>
+          <p className="text-sm text-gray-500">{selectedClass} • {examName}</p>
+        </div>
+        <div className="border-2 border-gray-200 rounded-lg overflow-hidden">
+          <table className="w-full">
+            <thead className="bg-gray-100">
+              <tr>
+                {['Subject', 'Obtained', 'Total', 'Percentage'].map((h) => (
+                  <th key={h} className="px-4 py-3 text-left text-sm text-black font-semibold">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {Object.entries(student.subjects).map(([name, marks]) => (
+                <tr key={name}>
+                  <td className="px-4 py-3 text-sm text-black">{name}</td>
+                  <td className="px-4 py-3 text-center text-sm text-black">{marks.obtained ?? '-'}</td>
+                  <td className="px-4 py-3 text-center text-sm text-black">{marks.total}</td>
+                  <td className="px-4 py-3 text-center text-sm text-black">
+                    {marks.obtained !== null
+                      ? `${((marks.obtained / marks.total) * 100).toFixed(1)}%`
+                      : '-'}
+                  </td>
+                </tr>
+              ))}
+              <tr className="bg-gray-50 font-bold">
+                <td className="px-4 py-3 text-sm text-black">Total</td>
+                <td className="px-4 py-3 text-center text-sm text-black">{total}</td>
+                <td className="px-4 py-3 text-center text-sm text-black">{absoluteMax}</td>
+                <td className="px-4 py-3 text-center text-sm text-black">
+                  {percentage !== '-' ? `${percentage}%` : '-'}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="p-4 bg-gray-50 border-2 border-gray-100 rounded-lg text-center">
+            <p className="text-sm text-gray-600 mb-2 font-medium">Overall Grade</p>
+            <p className="text-3xl font-bold text-black">{grade}</p>
+          </div>
+          <div className="p-4 bg-gray-50 border-2 border-gray-100 rounded-lg text-center">
+            <p className="text-sm text-gray-600 mb-2 font-medium">Percentage</p>
+            <p className="text-3xl font-bold text-black">
+              {percentage !== '-' ? `${percentage}%` : '-'}
+            </p>
+          </div>
+        </div>
+        <div className="p-4 bg-gray-50 border-2 border-gray-100 rounded-lg">
+          <p className="text-sm text-gray-700 font-medium mb-2">Teacher's Comments:</p>
+          <div className="h-24 border-b-2 border-dashed border-gray-300"></div>
+        </div>
+      </div>
+    );
+  };
 
   // ── List view ─────────────────────────────────────────────────────────────
   if (viewMode === 'list') {
@@ -405,11 +478,11 @@ export function ExamResults() {
     );
   }
 
-  // ── Entry view ────────────────────────────────────────────────────────────
+  // ── Entry mode ────────────────────────────────────────────────────────────
   return (
-    <>
-      <div className="space-y-6">
-        {/* Header */}
+    <div className="p-6 h-[calc(100vh-80px)] overflow-y-auto bg-gray-50">
+      <div className="max-w-6xl mx-auto space-y-6">
+      {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-4">
             <button
@@ -426,15 +499,13 @@ export function ExamResults() {
               <p className="text-sm text-gray-500">{selectedClass} • {selectedCampus}</p>
             </div>
           </div>
-          {selectedStudents.size > 0 && (
-            <button
-              onClick={handleOpenReportCards}
-              className="flex items-center gap-2 px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors"
-            >
-              <FileText className="size-4" />
-              Report Card ({selectedStudents.size})
-            </button>
-          )}
+          <button
+            onClick={handleOpenReportCards}
+            className="flex items-center gap-2 px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors"
+          >
+            <FileText className="size-4" />
+            Report Card {selectedStudents.size > 0 ? `(${selectedStudents.size})` : `(All)`}
+          </button>
         </div>
 
         {hasUnsavedChanges && (
@@ -464,6 +535,7 @@ export function ExamResults() {
                     </th>
                   ))}
                   <th className="px-4 py-3 text-center text-sm bg-gray-800">Total</th>
+                  <th className="px-4 py-3 text-center text-sm bg-gray-800">Position</th>
                   <th className="px-4 py-3 text-center text-sm bg-gray-800">%</th>
                   <th className="px-4 py-3 text-center text-sm bg-gray-800">Grade</th>
                 </tr>
@@ -503,6 +575,7 @@ export function ExamResults() {
                           </td>
                         ))}
                         <td className="px-4 py-3 text-center text-sm text-black bg-gray-50">{total}</td>
+                        <td className="px-4 py-3 text-center text-sm font-bold text-red-700 bg-red-50">{result.position ? (result.position + (result.position===1?"st":result.position===2?"nd":result.position===3?"rd":"th")) : "-"}</td>
                         <td className="px-4 py-3 text-center text-sm text-black bg-gray-50">
                           {percentage !== '-' ? `${percentage}%` : '-'}
                         </td>
@@ -560,81 +633,65 @@ export function ExamResults() {
 
       {/* Report Card Dialog */}
       <Dialog open={showReportCard} onOpenChange={setShowReportCard}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto print:hidden">
           <DialogHeader>
+          <div className="flex justify-between items-center px-4">
             <DialogTitle>Student Report Card</DialogTitle>
-            <DialogDescription>
-              Viewing {reportCardIndex + 1} of {selectedStudentsList.length}
-            </DialogDescription>
-          </DialogHeader>
-          {selectedStudentsList[reportCardIndex] && (() => {
-            const student = selectedStudentsList[reportCardIndex];
-            const { total, percentage, grade } = calcGrade(student);
-            const absoluteMax = currentSubjects.reduce((acc, sub) => acc + sub.maxMarks, 0);
+            <button 
+              onClick={() => {
+                const printContents = document.getElementById('printable-report-cards').innerHTML;
+                let stylesHtml = '';
+                for (const node of [...document.querySelectorAll('link[rel="stylesheet"], style')]) {
+                  stylesHtml += node.outerHTML;
+                }
 
-            return (
-              <div className="space-y-6 py-4">
-                <div className="text-center border-b-2 border-gray-200 pb-4">
-                  <h3 className="text-2xl font-bold text-black">{student.studentName}</h3>
-                  <p className="text-gray-600 mt-1">GR: {student.grNumber}</p>
-                  <p className="text-sm text-gray-500">{selectedClass} • {examName}</p>
-                </div>
-                <div className="border-2 border-gray-200 rounded-lg overflow-hidden">
-                  <table className="w-full">
-                    <thead className="bg-gray-100">
-                      <tr>
-                        {['Subject', 'Obtained', 'Total', 'Percentage'].map((h) => (
-                          <th key={h} className="px-4 py-3 text-left text-sm text-black">{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200">
-                      {Object.entries(student.subjects).map(([name, marks]) => (
-                        <tr key={name}>
-                          <td className="px-4 py-3 text-sm text-black">{name}</td>
-                          <td className="px-4 py-3 text-center text-sm">{marks.obtained ?? '-'}</td>
-                          <td className="px-4 py-3 text-center text-sm">{marks.total}</td>
-                          <td className="px-4 py-3 text-center text-sm">
-                            {marks.obtained !== null
-                              ? `${((marks.obtained / marks.total) * 100).toFixed(1)}%`
-                              : '-'}
-                          </td>
-                        </tr>
-                      ))}
-                      <tr className="bg-gray-50 font-semibold">
-                        <td className="px-4 py-3 text-sm text-black">Total</td>
-                        <td className="px-4 py-3 text-center text-sm">{total}</td>
-                        <td className="px-4 py-3 text-center text-sm">{absoluteMax}</td>
-                        <td className="px-4 py-3 text-center text-sm">
-                          {percentage !== '-' ? `${percentage}%` : '-'}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-4 bg-gray-50 rounded-lg text-center">
-                    <p className="text-sm text-gray-600 mb-2">Overall Grade</p>
-                    <p className="text-3xl font-bold text-black">{grade}</p>
-                  </div>
-                  <div className="p-4 bg-gray-50 rounded-lg text-center">
-                    <p className="text-sm text-gray-600 mb-2">Percentage</p>
-                    <p className="text-3xl font-bold text-black">
-                      {percentage !== '-' ? `${percentage}%` : '-'}
-                    </p>
-                  </div>
-                </div>
-                <div className="p-4 bg-gray-50 rounded-lg">
-                  <p className="text-sm text-gray-700 mb-2">Teacher's Comments:</p>
-                  <textarea
-                    className="w-full p-2 border-2 border-gray-200 rounded-lg resize-none text-sm"
-                    rows={3}
-                    placeholder="Enter comments here…"
-                  />
-                </div>
-              </div>
-            );
-          })()}
+                const iframe = document.createElement('iframe');
+                iframe.style.position = 'fixed';
+                iframe.style.right = '0';
+                iframe.style.bottom = '0';
+                iframe.style.width = '0';
+                iframe.style.height = '0';
+                iframe.style.border = '0';
+                document.body.appendChild(iframe);
+
+                const iframeDoc = iframe.contentWindow.document;
+                iframeDoc.open();
+                iframeDoc.write(`
+                  <html>
+                    <head>
+                      <title>Print Report Cards</title>
+                      ${stylesHtml}
+                      <style>
+                        body { background: white !important; color: black !important; margin: 0; padding: 20px; }
+                      </style>
+                    </head>
+                    <body>
+                      ${printContents}
+                    </body>
+                  </html>
+                `);
+                iframeDoc.close();
+
+                iframe.contentWindow.focus();
+                setTimeout(() => {
+                  iframe.contentWindow.print();
+                  setTimeout(() => {
+                    document.body.removeChild(iframe);
+                  }, 500);
+                }, 500);
+              }} 
+              className="px-4 py-1 text-sm bg-black text-white rounded hover:bg-gray-800"
+            >
+              Print PDF
+            </button>
+          </div>
+          <DialogDescription className="px-4">
+            Viewing {reportCardIndex + 1} of {selectedStudentsList.length}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="px-4">
+          {selectedStudentsList[reportCardIndex] && renderReportCardContent(selectedStudentsList[reportCardIndex])}
+        </div>
           <DialogFooter className="flex justify-between">
             <Button variant="outline" onClick={() => setReportCardIndex(Math.max(0, reportCardIndex - 1))} disabled={reportCardIndex === 0}>← Previous</Button>
             <span className="text-sm text-gray-600 self-center">{reportCardIndex + 1} / {selectedStudentsList.length}</span>
@@ -642,6 +699,15 @@ export function ExamResults() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+
+    {/* Print View (Hidden on Screen, Used as HTML source for iframe) */}
+    <div id="printable-report-cards" className="hidden">
+      {selectedStudentsList.map((student, idx) => (
+        <div key={student.studentId} style={{ pageBreakAfter: 'always' }} className="p-8 max-w-4xl mx-auto bg-white text-black">
+          {renderReportCardContent(student)}
+        </div>
+      ))}
+    </div>
+    </div>
   );
 }

@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Search, Plus, Edit2, Trash2, User } from 'lucide-react';
-import { useCampus } from './CampusContext.jsx';
-import { useAuditLog } from './AuditLogContext.jsx';
-import { useUser } from './UserContext.jsx';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog.jsx';
-import { Button } from './ui/button.jsx';
+import { useCampus } from './CampusContext';
+import { useAuditLog } from './AuditLogContext';
+import { useUser } from './UserContext';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog';
+import { Button } from './ui/button';
 import { useToast } from './ui/toast.jsx';
+import { StudentProfileModal } from './StudentProfileModal';
 
 // NEW: Updated to perfectly match the 01_schema.sql update and CSV Master file
 const emptyForm = {
@@ -18,6 +19,7 @@ const emptyForm = {
   classSelection: '', 
   phone: '',
   fatherName: '', 
+  fatherCnic: '',
   motherName: '', 
   address: '',
   
@@ -76,9 +78,10 @@ export function StudentDirectory({ initialGradeFilter }) {
           admissionNumber: dbStudent.admission_number,
           fullName: dbStudent.full_name || 'Unnamed Student', // Matching the new schema
           grade: dbStudent.grade_name,
-          section: dbStudent.section_code ? `Section ${dbStudent.section_code}` : 'Section A',
+          
           campus: dbStudent.campus_name || 'Unknown Campus',
           fatherName: dbStudent.father_name || 'N/A', 
+          fatherCnic: dbStudent.father_cnic || '',
           motherName: dbStudent.mother_name || 'N/A', 
           phone: dbStudent.phone || 'N/A',
           status: dbStudent.status ? (dbStudent.status.charAt(0).toUpperCase() + dbStudent.status.slice(1)) : 'Active',
@@ -104,12 +107,12 @@ export function StudentDirectory({ initialGradeFilter }) {
   // ── Dynamic Dropdown Generators ─────────────────────────────────────────
   const filterClassOptions = ['All', ...new Set(allClasses
     .filter(c => selectedCampus === 'Both' || selectedCampus === 'All Campuses' || c.campus_name.includes(selectedCampus))
-    .map(c => `${c.grade_name} - ${c.section_name}`)
+    .map(c => c.grade_name)
   )].sort();
 
   const formClassOptions = [...new Set(allClasses
     .filter(c => formData.campus && c.campus_name.includes(formData.campus))
-    .map(c => `${c.grade_name} - ${c.section_name}`)
+    .map(c => c.grade_name)
   )].sort();
 
   // ── Filter logic ─────────────────────────────────────────────────────────
@@ -121,7 +124,7 @@ export function StudentDirectory({ initialGradeFilter }) {
       s.fatherName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       s.motherName.toLowerCase().includes(searchQuery.toLowerCase());
       
-    const matchClass = filterClass === 'All' || `${s.grade} - ${s.section}` === filterClass;
+    const matchClass = filterClass === 'All' || s.grade === filterClass;
     const matchStatus = filterStatus === 'All' || s.status === filterStatus;
     
     return matchCampus && matchSearch && matchClass && matchStatus;
@@ -129,7 +132,7 @@ export function StudentDirectory({ initialGradeFilter }) {
 
   // ── Handlers ──────────────────────────────────────────────────────────
   const handleCampusChange = (newCampus) => {
-    const campusClasses = allClasses.filter(c => c.campus_name.includes(newCampus)).map(c => `${c.grade_name} - ${c.section_name}`);
+    const campusClasses = allClasses.filter(c => c.campus_name.includes(newCampus)).map(c => c.grade_name);
     setFormData(p => ({ ...p, campus: newCampus, classSelection: campusClasses[0] || '' }));
   };
 
@@ -139,7 +142,7 @@ export function StudentDirectory({ initialGradeFilter }) {
         ? (campuses[0]?.name || '') 
         : selectedCampus;
         
-    const campusClasses = allClasses.filter(c => c.campus_name.includes(defaultCampus)).map(c => `${c.grade_name} - ${c.section_name}`);
+    const campusClasses = allClasses.filter(c => c.campus_name.includes(defaultCampus)).map(c => c.grade_name);
     setFormData({ ...emptyForm, campus: defaultCampus, classSelection: campusClasses[0] || '' });
     setShowAddModal(true);
   };
@@ -157,7 +160,10 @@ export function StudentDirectory({ initialGradeFilter }) {
 
       const payload = { ...formData, grade: gradePart, section: sectionCode };
 
-      await axios.post('http://localhost:5000/api/students', payload, { headers: { Authorization: `Bearer ${token}` } });
+      const data = new FormData();
+      Object.keys(payload).forEach(k => { if(payload[k] !== undefined) data.append(k, payload[k]) });
+      if(formData.photoFile) data.append('photo', formData.photoFile);
+      await axios.post('http://localhost:5000/api/students', data, { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } });
 
       addAuditLog({ action: 'Student Added', user: currentUser.name, details: `New enrollment - ${formData.fullName}` });
       toast.success('Student Added Successfully');
@@ -169,7 +175,7 @@ export function StudentDirectory({ initialGradeFilter }) {
   };
 
   const handleEdit = (student) => {
-    setFormData({ ...student, classSelection: `${student.grade} - ${student.section}` });
+    setFormData({ ...student, classSelection: student.grade });
     setSelectedStudent(student);
     setShowEditModal(true);
   };
@@ -186,9 +192,6 @@ export function StudentDirectory({ initialGradeFilter }) {
             <h3 className="text-lg text-black">Student Records</h3>
             <p className="text-sm text-gray-500 mt-1">{isLoading ? 'Loading...' : `${filtered.length} students at ${selectedCampus}`}</p>
           </div>
-          <button onClick={handleAdd} className="flex items-center gap-2 px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm">
-            <Plus className="size-4" /> Add Student
-          </button>
         </div>
 
         {/* Filters */}
@@ -217,6 +220,8 @@ export function StudentDirectory({ initialGradeFilter }) {
                 <th className="px-4 py-3 text-left text-xs">Class</th>
                 <th className="px-4 py-3 text-left text-xs">Father's Name</th>
                 <th className="px-4 py-3 text-left text-xs">Mother's Name</th>
+                <th className="px-4 py-3 text-left text-xs">Father's CNIC</th>
+                <th className="px-4 py-3 text-left text-xs">Address</th>
                 <th className="px-4 py-3 text-left text-xs">Status</th>
                 <th className="px-4 py-3 text-center text-xs">Actions</th>
               </tr>
@@ -226,9 +231,11 @@ export function StudentDirectory({ initialGradeFilter }) {
                 <tr key={student.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => handleViewDetail(student)}>
                   <td className="px-4 py-3 text-xs font-mono">{student.admissionNumber}</td>
                   <td className="px-4 py-3 text-sm font-medium">{student.fullName}</td>
-                  <td className="px-4 py-3 text-xs text-gray-700">{student.grade} – {student.section}</td>
+                  <td className="px-4 py-3 text-xs text-gray-700">{student.grade}</td>
                   <td className="px-4 py-3 text-xs text-gray-600">{student.fatherName}</td>
                   <td className="px-4 py-3 text-xs text-gray-600">{student.motherName}</td>
+                  <td className="px-4 py-3 text-xs text-gray-600">{student.fatherCnic}</td>
+                  <td className="px-4 py-3 text-xs text-gray-600">{student.address ? (student.address.length > 20 ? student.address.substring(0, 20) + '...' : student.address) : 'N/A'}</td>
                   <td className="px-4 py-3 text-xs"><span className={`px-2 py-0.5 rounded-full ${student.status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-gray-100'}`}>{student.status}</span></td>
                   <td className="px-4 py-3 text-center">
                     <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -288,8 +295,18 @@ export function StudentDirectory({ initialGradeFilter }) {
                   <input type="text" value={formData.fatherName} onChange={(e) => setFormData({...formData, fatherName: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
+                  <label className="block text-sm text-gray-700 mb-1">Father's CNIC</label>
+                  <input type="text" placeholder="XXXXX-XXXXXXX-X" value={formData.fatherCnic} onChange={(e) => setFormData({...formData, fatherCnic: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
                   <label className="block text-sm text-gray-700 mb-1">Mother's Name</label>
                   <input type="text" value={formData.motherName} onChange={(e) => setFormData({...formData, motherName: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-700 mb-1">Address</label>
+                  <input type="text" value={formData.address} onChange={(e) => setFormData({...formData, address: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
               </div>
             </div>
@@ -360,26 +377,12 @@ export function StudentDirectory({ initialGradeFilter }) {
       </Dialog>
       
       {/* Detail Modal */}
-      <Dialog open={showDetailModal} onOpenChange={setShowDetailModal}>
-        <DialogContent className="max-w-md">
-          <DialogHeader><div className="flex items-center gap-3"><div className="w-12 h-12 bg-red-600 rounded-full flex items-center justify-center"><User className="size-6 text-white" /></div><div><DialogTitle>{selectedStudent?.fullName}</DialogTitle><DialogDescription>GR: {selectedStudent?.admissionNumber}</DialogDescription></div></div></DialogHeader>
-          <div className="space-y-2 text-sm py-2">
-            {[
-              ['Campus', selectedStudent?.campus], 
-              ['Grade & Section', `${selectedStudent?.grade} – ${selectedStudent?.section}`], 
-              ["Father's Name", selectedStudent?.fatherName], 
-              ["Mother's Name", selectedStudent?.motherName], 
-              ['Phone', selectedStudent?.phone],
-              ['Previous School', selectedStudent?.previousSchool || 'N/A'],
-              ['Admission Status', selectedStudent?.admissionStatus],
-              ['Account Status', selectedStudent?.status]
-            ].map(([label, value]) => (
-              <div key={label} className="flex gap-2"><span className="text-gray-500 w-32">{label}:</span><span className="text-black">{value}</span></div>
-            ))}
-          </div>
-          <DialogFooter><Button variant="outline" onClick={() => { setShowDetailModal(false); handleEdit(selectedStudent); }}><Edit2 className="size-4 mr-1" /> Edit</Button><Button onClick={() => setShowDetailModal(false)}>Close</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <StudentProfileModal 
+        student={selectedStudent} 
+        open={showDetailModal} 
+        onOpenChange={setShowDetailModal} 
+        currentUser={currentUser}
+      />
     </>
   );
 }

@@ -31,31 +31,40 @@ export function DailyAttendance() {
   const [editingStudent, setEditingStudent] = useState(null);
 
   useEffect(() => {
-    const fetchRoster = async () => {
+    const fetchRosterAndClasses = async () => {
       try {
         const token = localStorage.getItem('token');
-        const response = await axios.get('http://localhost:5000/api/attendance/my-students', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const headers = { Authorization: `Bearer ${token}` };
 
-        const liveStudents = response.data.map(dbStudent => ({
+        const [studentsRes, classesRes] = await Promise.all([
+          axios.get('http://localhost:5000/api/attendance/my-students', { headers }),
+          axios.get('http://localhost:5000/api/classes', { headers }).catch(() => ({ data: [] }))
+        ]);
+
+        const liveStudents = studentsRes.data.map(dbStudent => ({
           studentId: dbStudent.id,
-          studentName: `${dbStudent.first_name} ${dbStudent.last_name}`,
+          studentName: dbStudent.full_name,
           grNumber: dbStudent.admission_number,
-          className: `${dbStudent.grade_name} - ${dbStudent.section_name}`, 
+          className: dbStudent.grade_name, 
           campus: dbStudent.campus_name
         }));
 
         setAllMyStudents(liveStudents);
-        const uniqueClasses = [...new Set(liveStudents.map(s => s.className))].sort();
+
+        const allClasses = classesRes.data || [];
+        const uniqueClasses = [...new Set(allClasses
+          .filter(c => selectedCampus === 'Both' || selectedCampus === 'All Campuses' || c.campus_name.includes(selectedCampus))
+          .map(c => c.grade_name)
+        )].sort();
+
         setAvailableClasses(uniqueClasses);
 
         if (uniqueClasses.length > 0) setSelectedClass(uniqueClasses[0]);
       } catch (error) {
-        toast.error('Data Error', { description: 'Could not load your assigned students.' });
+        toast.error('Data Error', { description: 'Could not load attendance data.' });
       }
     };
-    fetchRoster();
+    fetchRosterAndClasses();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCampus]); 
 
@@ -64,20 +73,51 @@ export function DailyAttendance() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClass, selectedDate, selectedCampus, allMyStudents]);
 
-  const loadAttendance = (date, className, campus) => {
-    const saved = savedAttendance.find((s) => s.date === date && s.class === className && s.campus === campus);
-    if (saved) {
-      setAttendanceRecords(saved.records.map((r) => ({ ...r })));
-      setLastSavedRecords(saved.records.map((r) => ({ ...r })));
-    } else {
+  const loadAttendance = async (date, className, campus) => {
+    try {
+      const token = localStorage.getItem('token');
+      const res = await axios.get('http://localhost:5000/api/attendance', {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { date, campus }
+      });
+      
+      const dbRecords = res.data || [];
       const classStudents = allMyStudents.filter(s => s.className === className);
-      const newRecords = classStudents.map((student) => ({
-        studentId: student.studentId, studentName: student.studentName, grNumber: student.grNumber, status: null,
-      }));
-      setAttendanceRecords(newRecords);
-      setLastSavedRecords(newRecords.map((r) => ({ ...r })));
+      
+      if (dbRecords.length > 0) {
+        // Historical data exists, match them up
+        const mergedRecords = classStudents.map((student) => {
+           const found = dbRecords.find(db => db.student_id === student.studentId);
+           return {
+             studentId: student.studentId, studentName: student.studentName, grNumber: student.grNumber, 
+             status: found ? found.status : null
+           };
+        });
+        setAttendanceRecords(mergedRecords);
+        setLastSavedRecords(mergedRecords.map((r) => ({ ...r })));
+        
+        const newSaved = savedAttendance.filter((s) => !(s.date === date && s.class === className && s.campus === campus));
+        newSaved.push({ date, class: className, campus, records: mergedRecords });
+        setSavedAttendance(newSaved);
+      } else {
+        // No DB records, check local cache or init empty
+        const saved = savedAttendance.find((s) => s.date === date && s.class === className && s.campus === campus);
+        if (saved) {
+          setAttendanceRecords(saved.records.map((r) => ({ ...r })));
+          setLastSavedRecords(saved.records.map((r) => ({ ...r })));
+        } else {
+          const newRecords = classStudents.map((student) => ({
+            studentId: student.studentId, studentName: student.studentName, grNumber: student.grNumber, status: null,
+          }));
+          setAttendanceRecords(newRecords);
+          setLastSavedRecords(newRecords.map((r) => ({ ...r })));
+        }
+      }
+      setHasUnsavedChanges(false);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to load attendance records');
     }
-    setHasUnsavedChanges(false);
   };
 
   const checkUnsavedChanges = (records) => setHasUnsavedChanges(JSON.stringify(records) !== JSON.stringify(lastSavedRecords));
@@ -113,18 +153,33 @@ export function DailyAttendance() {
     toast.info('Attendance Reset', { description: 'Reverted to last saved state' });
   };
 
-  const handleSubmitAttendance = () => {
+  const handleSubmitAttendance = async () => {
     const unmarkedCount = attendanceRecords.filter((r) => r.status === null).length;
     if (unmarkedCount > 0) {
       toast.error('Incomplete Attendance', { description: `Please mark attendance for all students. ${unmarkedCount} remaining.` });
       return;
     }
-    const newSaved = savedAttendance.filter((s) => !(s.date === selectedDate && s.class === selectedClass && s.campus === selectedCampus));
-    newSaved.push({ date: selectedDate, class: selectedClass, campus: selectedCampus, records: attendanceRecords.map((r) => ({ ...r })) });
-    
-    setSavedAttendance(newSaved); setLastSavedRecords(attendanceRecords.map((r) => ({ ...r }))); setHasUnsavedChanges(false);
-    addAuditLog({ action: 'Attendance Marked', user: currentUser.name, details: `${selectedCampus} - ${selectedClass} - ${selectedDate}` });
-    toast.success('Local Save Successful', { description: `Marked attendance for ${attendanceRecords.length} students. API Pending!` });
+
+    try {
+      const token = localStorage.getItem('token');
+      await axios.post('http://localhost:5000/api/attendance', {
+        date: selectedDate,
+        class: selectedClass,
+        campus: selectedCampus,
+        records: attendanceRecords
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      const newSaved = savedAttendance.filter((s) => !(s.date === selectedDate && s.class === selectedClass && s.campus === selectedCampus));
+      newSaved.push({ date: selectedDate, class: selectedClass, campus: selectedCampus, records: attendanceRecords.map((r) => ({ ...r })) });
+      
+      setSavedAttendance(newSaved); setLastSavedRecords(attendanceRecords.map((r) => ({ ...r }))); setHasUnsavedChanges(false);
+      addAuditLog({ action: 'Attendance Marked', user: currentUser.name, details: `${selectedCampus} - ${selectedClass} - ${selectedDate}` });
+      toast.success('Attendance Saved', { description: `Marked attendance for ${attendanceRecords.length} students.` });
+    } catch (err) {
+      toast.error('Save Error', { description: 'Failed to save attendance to database.' });
+    }
   };
 
   const handleOpenEditDialog = (student) => {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   LayoutDashboard, Users, ClipboardCheck, FileText,
   UserCog, BookOpen, FileBarChart, UserCheck,
-  Settings, ChevronDown, Menu, X,
+  Settings, ChevronDown, Menu, X, LogOut,
 } from 'lucide-react';
 import { useCampus } from './CampusContext.jsx';
 import { useUser } from './UserContext.jsx';
@@ -18,12 +18,14 @@ import { AdminSettings } from './AdminSettings.jsx';
 import { SuperAdminDashboard } from './SuperAdminDashboard.jsx';
 import { StaffAttendance } from './StaffAttendance.jsx';
 import { TeacherAttendance } from './TeacherAttendance.jsx';
+import { RegistrationScreen } from './RegistrationScreen.jsx';
 
 const NAV_ITEMS = [
   { id: 'dashboard',  label: 'Dashboard',             icon: LayoutDashboard, roles: ['teacher', 'admin', 'super_admin'] },
+  { id: 'registrations', label: 'Registrations',      icon: ClipboardCheck,  roles: ['admin', 'super_admin'] },
   { id: 'students',   label: 'Student Records',       icon: Users,           roles: ['admin', 'super_admin'] },
   { id: 'attendance', label: 'Attendance',            icon: ClipboardCheck,  roles: ['teacher', 'admin', 'super_admin'] },
-  { id: 'exams',      label: 'Exams & Results',       icon: FileText,        roles: ['admin', 'super_admin'] },
+  { id: 'exams',      label: 'Exams & Results',       icon: FileText,        roles: ['admin', 'super_admin', 'teacher'] },
   { id: 'staff',      label: 'Staff / HR',            icon: UserCog,         roles: ['admin', 'super_admin'] },
   { id: 'syllabus',   label: 'Syllabus',              icon: BookOpen,        roles: ['teacher', 'admin', 'super_admin'] },
   { id: 'audit',      label: 'Audit Logs',            icon: FileBarChart,    roles: ['super_admin'] },
@@ -39,6 +41,13 @@ export default function MainLayout() {
   const [activeScreen, setActiveScreen] = useState('dashboard');
   const [isCampusDropdownOpen, setIsCampusDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    localStorage.removeItem('campus');
+    window.location.reload();
+  };
   
   // New State: Stores the grade filter passed from Dashboard shortcuts
   const [gradeFilter, setGradeFilter] = useState(null);
@@ -66,7 +75,7 @@ export default function MainLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="flex min-h-screen bg-white">
       {isMobileMenuOpen && (
         <div
           className="fixed inset-0 bg-black bg-opacity-50 z-30 lg:hidden"
@@ -78,7 +87,7 @@ export default function MainLayout() {
         style={{ backgroundColor: '#000000', color: '#ffffff' }}
         className={`w-64 flex flex-col fixed h-full z-40 transition-transform duration-300 ease-in-out ${
           isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:translate-x-0`}
+        } lg:translate-x-0 print:hidden`}
       >
         <div style={{ borderBottom: '1px solid #1f2937', padding: '24px' }}>
           <h1 style={{ color: '#ffffff', fontSize: '1.1rem', fontWeight: '600', margin: 0 }}>The Bridge Foundation</h1>
@@ -121,8 +130,19 @@ export default function MainLayout() {
         </nav>
 
         <div style={{ borderTop: '1px solid #1f2937', padding: '24px' }}>
-          <p style={{ color: '#ffffff', fontSize: '0.875rem', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentUser.name}</p>
-          <p style={{ color: '#9ca3af', fontSize: '0.75rem', marginTop: '2px', textTransform: 'capitalize' }}>{currentUser.role.replace('_', ' ')}</p>
+          <div className="flex items-center justify-between">
+            <div className="flex-1 min-w-0 pr-2">
+              <p style={{ color: '#ffffff', fontSize: '0.875rem', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentUser.name}</p>
+              <p style={{ color: '#9ca3af', fontSize: '0.75rem', marginTop: '2px', textTransform: 'capitalize' }}>{currentUser.role.replace('_', ' ')}</p>
+            </div>
+            <button 
+              onClick={handleLogout}
+              className="text-gray-400 hover:text-white transition-colors"
+              title="Logout"
+            >
+              <LogOut size={20} />
+            </button>
+          </div>
           <p style={{ color: '#6b7280', fontSize: '0.75rem', marginTop: '16px' }}>© 2026 The Bridge Foundation</p>
         </div>
       </aside>
@@ -148,37 +168,43 @@ export default function MainLayout() {
 
           <div className="flex items-center gap-2 lg:gap-4 flex-shrink-0">
             <div className="relative">
-              <button
-                onClick={() => setIsCampusDropdownOpen(!isCampusDropdownOpen)}
-                className="flex items-center gap-1 lg:gap-2 px-2 lg:px-4 py-2 bg-white border-2 border-black rounded-lg hover:bg-red-50 transition-colors"
-              >
-                <span className="text-xs lg:text-sm text-black truncate max-w-[80px] lg:max-w-none">
-                  {selectedCampus}
-                </span>
-                <ChevronDown className={`size-3 lg:size-4 text-black transition-transform flex-shrink-0 ${isCampusDropdownOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {isCampusDropdownOpen && (
+              {currentUser?.role === 'super_admin' ? (
                 <>
-                  <div className="fixed inset-0 z-10" onClick={() => setIsCampusDropdownOpen(false)} />
-                  <div className="absolute right-0 top-full mt-2 w-40 lg:w-48 bg-white border-2 border-black rounded-lg shadow-xl z-20 overflow-hidden">
-                    {availableCampuses.length > 0 ? (
-                      availableCampuses.map((campus) => (
+                  <button
+                    onClick={() => setIsCampusDropdownOpen(!isCampusDropdownOpen)}
+                    className="flex items-center gap-1 lg:gap-2 px-2 lg:px-4 py-2 bg-white border-2 border-black rounded-lg hover:bg-red-50 transition-colors"
+                  >
+                    <span className="text-xs lg:text-sm text-black truncate max-w-[80px] lg:max-w-none">
+                      {selectedCampus}
+                    </span>
+                    <ChevronDown className={`size-3 lg:size-4 text-black transition-transform flex-shrink-0 ${isCampusDropdownOpen ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {isCampusDropdownOpen && (
+                    <div className="absolute right-0 mt-2 w-48 bg-white border-2 border-gray-200 rounded-lg shadow-lg z-50 py-1">
+                      {campuses.map(campus => (
                         <button
-                          key={campus.name}
-                          onClick={() => { setSelectedCampus(campus.name); setIsCampusDropdownOpen(false); }}
-                          className={`w-full px-3 lg:px-4 py-2 lg:py-3 text-left text-xs lg:text-sm transition-colors ${
-                            selectedCampus === campus.name ? 'bg-red-600 text-white' : 'text-black hover:bg-gray-100'
+                          key={campus.id}
+                          onClick={() => {
+                            setSelectedCampus(campus.name);
+                            setIsCampusDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-4 py-2 text-sm hover:bg-red-50 transition-colors ${
+                            selectedCampus === campus.name ? 'text-red-600 font-medium bg-red-50' : 'text-gray-700'
                           }`}
                         >
                           {campus.name}
                         </button>
-                      ))
-                    ) : (
-                      <div className="px-4 py-3 text-sm text-gray-500 text-center">No campuses found</div>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </>
+              ) : (
+                <div className="flex items-center gap-1 lg:gap-2 px-2 lg:px-4 py-2 bg-white border-2 border-gray-200 rounded-lg">
+                  <span className="text-xs lg:text-sm text-black truncate max-w-[80px] lg:max-w-none">
+                    {currentUser?.campus || selectedCampus}
+                  </span>
+                </div>
               )}
             </div>
 
@@ -196,6 +222,7 @@ export default function MainLayout() {
           )}
           {/* Pass the gradeFilter prop to the StudentDirectory */}
           {activeScreen === 'students'   && <StudentDirectory initialGradeFilter={gradeFilter} />}
+          {activeScreen === 'registrations' && <RegistrationScreen />}
           {activeScreen === 'attendance' && <DailyAttendance />}
           {activeScreen === 'exams'      && <ExamResults />}
           {activeScreen === 'staff'      && <StaffHR />}

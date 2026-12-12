@@ -12,29 +12,42 @@ export function TeacherAttendance() {
   const [summary, setSummary] = useState({ present: 0, absent: 0, late: 0, leave: 0, unmarked: 0 });
   const [isLoading, setIsLoading] = useState(true);
 
-  const currentDate = new Date();
+  // Use state for the currently viewed month
+  const [currentDate, setCurrentDate] = useState(new Date());
   const currentMonthName = currentDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+  
+  const handlePrevMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+  };
+
+  const handleNextMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
+  };
 
   useEffect(() => {
     const fetchTeacherAttendance = async () => {
       try {
         const token = localStorage.getItem('token');
         
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth() + 1; // 1-indexed for backend
+
         // Fetch real data from the backend
         const response = await axios.get('http://localhost:5000/api/staff/teacher-attendance', {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { Authorization: `Bearer ${token}` },
+          params: { year, month }
         }).catch(() => ({ data: [] }));
 
         // 1. Generate all days in the current month (Excluding Sundays)
-        const year = currentDate.getFullYear();
-        const month = currentDate.getMonth();
+        const localYear = currentDate.getFullYear();
+        const localMonth = currentDate.getMonth();
         const daysInMonth = [];
-        const numDays = new Date(year, month + 1, 0).getDate();
+        const numDays = new Date(localYear, localMonth + 1, 0).getDate();
 
         for (let i = 1; i <= numDays; i++) {
-          const d = new Date(year, month, i);
+          const d = new Date(localYear, localMonth, i);
           if (d.getDay() !== 0) { 
-            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+            const dateStr = `${localYear}-${String(localMonth + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
             daysInMonth.push(dateStr);
           }
         }
@@ -70,7 +83,7 @@ export function TeacherAttendance() {
 
     fetchTeacherAttendance();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [currentDate]);
 
   const statusIcons = {
     present: <CheckCircle2 className="size-5 text-green-600" />,
@@ -99,8 +112,15 @@ export function TeacherAttendance() {
           <h3 className="text-xl text-black font-bold">My Attendance</h3>
           <p className="text-sm text-gray-500 mt-1">{currentMonthName} • {currentUser?.name}</p>
         </div>
-        <div className="px-4 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 font-medium">
-          Total Working Days: {attendanceData.length}
+        <div className="flex items-center gap-4">
+          <div className="flex items-center bg-gray-100 rounded-lg p-1">
+            <button onClick={handlePrevMonth} className="px-3 py-1 hover:bg-white rounded shadow-sm text-gray-700 font-bold">&lt;</button>
+            <span className="px-4 font-medium text-sm text-gray-700">{currentMonthName}</span>
+            <button onClick={handleNextMonth} className="px-3 py-1 hover:bg-white rounded shadow-sm text-gray-700 font-bold">&gt;</button>
+          </div>
+          <div className="px-4 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 font-medium">
+            Total Working Days: {attendanceData.length}
+          </div>
         </div>
       </div>
 

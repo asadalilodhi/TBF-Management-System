@@ -108,6 +108,7 @@ CREATE TABLE students (
     date_of_birth DATE,
     gender VARCHAR(20),
     blood_group VARCHAR(10),
+    photo_url TEXT,
 
     -- Admission Pipeline
     previous_school VARCHAR(255),
@@ -269,7 +270,7 @@ CREATE TABLE syllabus_progress (
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(course_id, section_id, topic_id)
+    UNIQUE(course_id, topic_id)
 );
 
 
@@ -542,13 +543,11 @@ SELECT
     s.*,
     g.name as grade_name,
     g.code as grade_code,
-    sec.name as section_name,
     c.name as campus_name,
     c.code as campus_code,
     EXTRACT(YEAR FROM AGE(s.date_of_birth)) as age
 FROM students s
 LEFT JOIN grades g ON s.current_grade_id = g.id
-LEFT JOIN sections sec ON s.current_section_id = sec.id
 LEFT JOIN campuses c ON s.campus_id = c.id;
 
 -- Staff full details view
@@ -568,7 +567,6 @@ CREATE VIEW vw_current_attendance_stats AS
 SELECT 
     s.campus_id,
     s.current_grade_id,
-    s.current_section_id,
     a.attendance_date,
     COUNT(*) as total_students,
     SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present_count,
@@ -577,4 +575,4 @@ SELECT
     ROUND(SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END)::DECIMAL / COUNT(*) * 100, 2) as attendance_percentage
 FROM attendance a
 JOIN students s ON a.student_id = s.id
-GROUP BY s.campus_id, s.current_grade_id, s.current_section_id, a.attendance_date;
+GROUP BY s.campus_id, s.current_grade_id, a.attendance_date;

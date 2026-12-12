@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Plus, Eye, Edit, Search, UserCheck } from 'lucide-react';
+import { Plus, Eye, Edit, Search, UserCheck, Trash2, Users, X } from 'lucide-react';
+import { useUser } from './UserContext.jsx';
 import { useCampus } from './CampusContext.jsx';
 import {
   Dialog, DialogContent, DialogHeader,
@@ -8,9 +9,9 @@ import {
 } from './ui/dialog.jsx';
 import { useToast } from './ui/toast.jsx';
 
-const ROLES = ['All', 'teacher', 'staff', 'campus_admin'];
+const ROLES = ['All', 'teacher', 'campus_admin'];
 const DEPARTMENTS = ['All', 'Academic', 'Administration', 'IT Support', 'Finance'];
-const ROLE_OPTIONS = ['teacher', 'staff', 'campus_admin'];
+const ROLE_OPTIONS = ['teacher', 'campus_admin'];
 const DEPT_OPTIONS = ['Academic', 'Administration', 'IT Support', 'Finance'];
 const STATUS_OPTIONS = ['active', 'On Leave', 'inactive'];
 
@@ -30,7 +31,6 @@ export function StaffHR() {
   const toast = useToast();
   
   const [staffList, setStaffList] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchStaffDirectory = async () => {
@@ -42,20 +42,17 @@ export function StaffHR() {
         }).catch(() => ({ data: [] }));
 
         setStaffList(response.data || []);
-      } catch (error) {
+      } catch {
         toast.error("Error", { description: "Failed to load staff directory." });
-      } finally {
-        setIsLoading(false);
       }
     };
 
     if (selectedCampus && selectedCampus !== 'No Campus Available') {
       fetchStaffDirectory();
     } else {
-      setStaffList([]);
-      setIsLoading(false);
+      setTimeout(() => setStaffList([]), 0);
     }
-  }, [selectedCampus]);
+  }, [selectedCampus, toast]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRole, setFilterRole] = useState('All');
@@ -68,6 +65,58 @@ export function StaffHR() {
   const [addOpen, setAddOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+
+  const { currentUser } = useUser();
+  const [selectedStaffIds, setSelectedStaffIds] = useState([]);
+  const [isBulkMoveOpen, setIsBulkMoveOpen] = useState(false);
+  const [bulkMoveCampusId, setBulkMoveCampusId] = useState('');
+
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      setSelectedStaffIds(filtered.map(s => s.id));
+    } else {
+      setSelectedStaffIds([]);
+    }
+  };
+
+  const handleSelectOne = (id) => {
+    setSelectedStaffIds(prev => 
+      prev.includes(id) ? prev.filter(staffId => staffId !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkMove = async () => {
+    if (!bulkMoveCampusId || selectedStaffIds.length === 0) return;
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.post('http://localhost:5000/api/staff/bulk-move', {
+        staffIds: selectedStaffIds,
+        newCampusId: bulkMoveCampusId
+      }, { headers: { Authorization: `Bearer ${token}` } });
+      
+      toast.success(`Successfully moved ${response.data.updatedCount} staff members`);
+      setIsBulkMoveOpen(false);
+      setSelectedStaffIds([]);
+      setBulkMoveCampusId('');
+      window.location.reload();
+    } catch {
+      toast.error('Error moving staff members');
+    }
+  };
+
+  const handleDeleteClick = async (staff) => {
+    if (!window.confirm(`Are you sure you want to delete ${staff.name}?`)) return;
+    try {
+      const token = localStorage.getItem('token');
+      await axios.delete(`http://localhost:5000/api/staff/${staff.id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast.success('Staff member deleted.');
+      setStaffList(prev => prev.filter(s => s.id !== staff.id));
+    } catch {
+      toast.error('Failed to delete staff member.');
+    }
+  };
 
   const filtered = staffList.filter((s) => {
     const matchCampus = s.campus === selectedCampus || s.campus === 'Both';
@@ -128,7 +177,7 @@ export function StaffHR() {
       setStaffList((prev) => prev.map((s) => s.id === selectedStaff.id ? { ...s, ...formData, full_name: formData.fullName, user_role: formData.role } : s));
       toast.success(`Updated ${formData.fullName}'s details`);
       setEditOpen(false);
-    } catch (error) {
+    } catch {
       toast.error('Failed to update staff');
     }
   };
@@ -146,10 +195,21 @@ export function StaffHR() {
     <div className="space-y-6">
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="text-lg text-black">Staff & HR Management</h3>
           <p className="text-sm text-gray-500 mt-1">Manage all staff members at {selectedCampus}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {currentUser?.role === 'super_admin' && (
+            <button 
+              onClick={() => setIsBulkMoveOpen(true)} 
+              disabled={selectedStaffIds.length === 0}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm ${selectedStaffIds.length === 0 ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-gray-800 text-white hover:bg-gray-900'}`}
+            >
+               Move Selected to Campus
+            </button>
+          )}
         </div>
       </div>
 
@@ -208,7 +268,10 @@ export function StaffHR() {
           <table className="w-full min-w-[900px]">
             <thead className="bg-black text-white">
               <tr>
-                {['Staff ID', 'Name', 'Role', 'Department', 'Email', 'Phone', 'Joining Date', 'Status', 'Actions'].map(h => (
+                <th className="px-4 py-3 text-left text-sm whitespace-nowrap">
+                  <input type="checkbox" onChange={handleSelectAll} checked={filtered.length > 0 && selectedStaffIds.length === filtered.length} className="rounded text-red-600 focus:ring-red-500" />
+                </th>
+                {['Name', 'Role', 'Campus', 'Email', 'Phone', 'Joining Date', 'Status', 'Actions'].map(h => (
                   <th key={h} className="px-4 py-3 text-left text-sm">{h}</th>
                 ))}
               </tr>
@@ -216,10 +279,15 @@ export function StaffHR() {
             <tbody className="divide-y-2 divide-gray-200">
               {filtered.map((staff) => (
                 <tr key={staff.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-sm text-black">{staff.id}</td>
+                  <td className="px-4 py-3 text-sm text-black">
+                    <input type="checkbox" checked={selectedStaffIds.includes(staff.id)} onChange={() => handleSelectOne(staff.id)} className="rounded text-red-600 focus:ring-red-500" />
+                  </td>
+
                   <td className="px-4 py-3 text-sm text-black">{staff.name}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700">{staff.role}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700">{staff.department}</td>
+                  <td className="px-4 py-3 text-sm text-gray-700 capitalize">{(staff.role || '').replace('_', ' ')}</td>
+                  <td className="px-4 py-3 text-sm text-gray-700">
+                    {staff.campus || 'Unassigned'}
+                  </td>
                   <td className="px-4 py-3 text-sm text-gray-700">{staff.email}</td>
                   <td className="px-4 py-3 text-sm text-gray-700">{staff.phone}</td>
                   <td className="px-4 py-3 text-sm text-gray-700">{staff.joiningDate}</td>
@@ -240,6 +308,11 @@ export function StaffHR() {
                       <button onClick={() => handleEditClick(staff)} className="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="Edit">
                         <Edit className="size-4 text-gray-700" />
                       </button>
+                      {currentUser?.role === 'super_admin' && (
+                        <button onClick={() => handleDeleteClick(staff)} className="p-2 hover:bg-red-100 rounded-lg transition-colors" title="Delete">
+                          <Trash2 className="size-4 text-red-600" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -323,7 +396,7 @@ export function StaffHR() {
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Assigned Campus *</label>
-                  <select value={formData.campusId} onChange={(e) => setFormData({...formData, campusId: e.target.value})} className={inputClass}>
+                  <select value={formData.campusId} onChange={(e) => setFormData({...formData, campusId: e.target.value})} className={inputClass} disabled={currentUser?.role !== 'super_admin'} title={currentUser?.role !== 'super_admin' ? "Only Superadmin can change campus" : ""}>
                     <option value="" disabled>Select Campus</option>
                     {campuses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
@@ -384,6 +457,32 @@ export function StaffHR() {
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
       </Dialog>
 
+    
+      <Dialog open={isBulkMoveOpen} onOpenChange={setIsBulkMoveOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Move Staff to Another Campus</DialogTitle>
+            <DialogDescription>
+              Select the destination campus for the {selectedStaffIds.length} selected staff member(s).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Destination Campus *</label>
+              <select value={bulkMoveCampusId} onChange={(e) => setBulkMoveCampusId(e.target.value)} className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-red-600 focus:outline-none text-sm">
+                <option value="" disabled>Select Campus...</option>
+                {campuses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div className="flex gap-3 justify-end mt-6">
+              <button onClick={() => setIsBulkMoveOpen(false)} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg text-sm transition-colors">Cancel</button>
+              <button onClick={handleBulkMove} disabled={!bulkMoveCampusId} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                Move Staff
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

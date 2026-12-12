@@ -1,12 +1,28 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import axios from 'axios';
 
 function Login({ onLogin, onRegister }) {
   const [email, setEmail] = useState(''); // Changed from username to email
   const [password, setPassword] = useState('');
-  const [selectedCampus, setSelectedCampus] = useState('North Campus');
+  const [selectedCampus, setSelectedCampus] = useState('');
+  const [campuses, setCampuses] = useState([]);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchCampuses = async () => {
+      try {
+        const res = await axios.get('http://localhost:5000/api/public/campuses');
+        if (res.data && res.data.length > 0) {
+          setCampuses(res.data);
+          setSelectedCampus(res.data[0].name);
+        }
+      } catch (err) {
+        console.error('Failed to load campuses');
+      }
+    };
+    fetchCampuses();
+  }, []);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -82,10 +98,13 @@ function Login({ onLogin, onRegister }) {
               onChange={(e) => setSelectedCampus(e.target.value)}
               className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-red-600 focus:outline-none text-sm"
             >
-              <option value="North Campus">North Campus</option>
-              <option value="South Campus">South Campus</option>
-              <option value="Central Campus">Central Campus</option>
-              <option value="East Campus">East Campus</option>
+              {campuses.length > 0 ? (
+                campuses.map(c => (
+                  <option key={c.id || c.name} value={c.name}>{c.name}</option>
+                ))
+              ) : (
+                <option value="">Loading Campuses...</option>
+              )}
             </select>
           </div>
 

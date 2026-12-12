@@ -10,7 +10,7 @@ export function Dashboard({ onNavigateToStudents, onNavigateToAttendance, onNavi
   const { auditLogs } = useAuditLog();
   const toast = useToast();
 
-  const [timeFilter, setTimeFilter] = useState('Today'); // 'Today' or 'Month'
+  const [timeFilter, setTimeFilter] = useState('AllTime'); // 'Today', 'Month', 'AllTime'
   const [dashboardData, setDashboardData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -54,7 +54,8 @@ export function Dashboard({ onNavigateToStudents, onNavigateToAttendance, onNavi
       grades: [], 
       metrics: {
         Today: { studentAttendance: 0, staffAttendance: 0, syllabusCompletion: 0 },
-        Month: { studentAttendance: 0, staffAttendance: 0, syllabusCompletion: 0 }
+        Month: { studentAttendance: 0, staffAttendance: 0, syllabusCompletion: 0 },
+        AllTime: { studentAttendance: 0, staffAttendance: 0, syllabusCompletion: 0 }
       }
     };
   }
@@ -112,8 +113,9 @@ export function Dashboard({ onNavigateToStudents, onNavigateToAttendance, onNavi
           <div className="flex items-center gap-2 bg-white border-2 border-gray-200 rounded-lg p-1 shadow-sm">
             <CalendarClock className="size-4 text-gray-500 ml-2" />
             <select value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className="bg-transparent border-none text-sm font-medium focus:ring-0 cursor-pointer pr-4 outline-none">
-              <option value="Today">Today's Snapshot</option>
+              <option value="AllTime">All Time Average</option>
               <option value="Month">Month-to-Date Average</option>
+              <option value="Today">Today's Snapshot</option>
             </select>
           </div>
         </div>

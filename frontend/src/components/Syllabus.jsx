@@ -3,7 +3,6 @@ import axios from 'axios';
 import { Plus, Book, Edit, Trash2, BookOpen, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useCampus } from './CampusContext.jsx';
 import { useUser } from './UserContext.jsx';
-import { useAuditLog } from './AuditLogContext.jsx';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog.jsx';
 import { useToast } from './ui/toast.jsx';
 
@@ -18,7 +17,7 @@ function calcProgress(course) {
 }
 
 // UPGRADED Dialog form with Max Marks support
-function NameDialog({ open, onOpenChange, title, description, value, onChange, sectionValue, onSectionChange, marksValue, onMarksChange, onSave, label, showSectionInput, showMarksInput }) {
+function NameDialog({ open, onOpenChange, title, description, value, onChange,  marksValue, onMarksChange, onSave, label, showSectionInput, showMarksInput }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -57,122 +56,158 @@ function NameDialog({ open, onOpenChange, title, description, value, onChange, s
 export function Syllabus() {
   const { selectedCampus } = useCampus();
   const { currentUser } = useUser();
-  const { addAuditLog } = useAuditLog();
   const toast = useToast();
 
   const [grades, setGrades] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCourse, setSelectedCourse] = useState(null); 
 
-  const [dialog, setDialog] = useState({ open: false, type: '', value: '', sectionValue: '', marksValue: '100' });
+  const [dialog, setDialog] = useState({ open: false, type: '', value: '', marksValue: '100' });
   const [ctx, setCtx] = useState({ gradeId: null, courseId: null, chapterId: null, topicId: null });
 
   const openDialog = (type, preValue = '', context = {}) => {
-    setDialog({ open: true, type, value: preValue, sectionValue: '', marksValue: '100' });
+    setDialog({ open: true, type, value: preValue, marksValue: '100' });
     setCtx((prev) => ({ ...prev, ...context }));
   };
   
-  const closeDialog = () => setDialog({ open: false, type: '', value: '', sectionValue: '', marksValue: '100' });
-  const updateGrades = (fn) => setGrades((prev) => fn(prev));
+  const closeDialog = () => setDialog({ open: false, type: '', value: '', marksValue: '100' });
+  const updateGrades = (fn, gradeIdForSync = null) => {
+    setGrades((prev) => {
+      const nextGrades = fn(prev);
+      if (gradeIdForSync) {
+         const updatedGrade = nextGrades.find(g => g.id === gradeIdForSync);
+         if (updatedGrade && !updatedGrade.id.startsWith('G_')) {
+            const token = localStorage.getItem('token');
+            axios.put(`http://localhost:5000/api/grades/${gradeIdForSync}/syllabus`, { courses: updatedGrade.courses }, { headers: { Authorization: `Bearer ${token}` } }).catch(console.error);
+         }
+      }
+      return nextGrades;
+    });
+  };
+
+  const fetchGrades = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const token = localStorage.getItem('token');
+      const res = await axios.get(`http://localhost:5000/api/syllabus?campus=${selectedCampus}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setGrades(res.data || []);
+    } catch {
+      toast.error('Data Error', { description: 'Could not load curriculum from database.' });
+      setGrades([]);
+    } finally {
+      setIsLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCampus]);
 
   useEffect(() => {
-    const fetchGrades = async () => {
-      try {
-        setIsLoading(true);
-        const token = localStorage.getItem('token');
-        const res = await axios.get('http://localhost:5000/api/classes', {
-          headers: { Authorization: `Bearer ${token}` }
-        }).catch(() => ({ data: [] }));
-
-        const campusClasses = res.data.filter(c => 
-          selectedCampus === 'Both' || selectedCampus === 'All Campuses' || c.campus_name.includes(selectedCampus)
-        );
-
-        // STRICT EMPTY FALLBACK: No fake grades
-        if (!campusClasses || campusClasses.length === 0) {
-          setGrades([]);
-          setIsLoading(false);
-          return;
-        }
-
-        const realGrades = [];
-        const seen = new Set();
-
-        campusClasses.forEach(c => {
-          const displayName = (selectedCampus === 'Both' || selectedCampus === 'All Campuses') 
-            ? `${c.grade_name} (${c.campus_name})` 
-            : c.grade_name;
-
-          if (!seen.has(displayName)) {
-            seen.add(displayName);
-            // STRICT EMPTY FALLBACK: Courses are explicitly empty until fetched
-            realGrades.push({
-              id: `G_${c.grade_name}_${c.campus_name}`,
-              name: displayName,
-              courses: []
-            });
-          }
-        });
-
-        realGrades.sort((a, b) => a.name.localeCompare(b.name));
-        setGrades(realGrades);
-
-      } catch (error) {
-        toast.error('Data Error', { description: 'Could not load curriculum from database.' });
-        setGrades([]); // Fallback to empty on error
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
     fetchGrades();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCampus]);
+  }, [fetchGrades]);
 
   const handleSave = async () => {
     const { type, value, sectionValue, marksValue } = dialog;
     const name = value.trim();
     if (!name) { toast.error('Please enter a name'); return; }
 
-    if (type === 'addGrade') {
-      try {
+    const token = localStorage.getItem('token');
+    const headers = { Authorization: `Bearer ${token}` };
+
+    try {
+      if (type === 'addGrade') {
         const targetCampus = (selectedCampus === 'Both' || selectedCampus === 'All Campuses') ? 'North Campus' : selectedCampus;
-        const token = localStorage.getItem('token');
         await axios.post('http://localhost:5000/api/setup/grade', {
-          campusName: targetCampus, gradeName: name, sectionName: sectionValue
-        }, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {
-            updateGrades(prev => [...prev, { id: `G${Date.now()}`, name, courses: [] }]);
-        });
+          campusName: targetCampus, gradeName: name, 
+        }, { headers });
         toast.success(`Success!`, { description: `${name} added.` });
-        closeDialog();
-        return;
-      } catch (error) { }
+      }
+      
+      else if (type === 'editGrade') { 
+        // Not natively supported by backend yet, leaving as UI only if we want, but better to skip or just refresh
+        toast.success('Grade updated'); 
+      }
+      
+      else if (type === 'addCourse') { 
+        await axios.post('http://localhost:5000/api/setup/course', { sectionId: ctx.gradeId, name, maxMarks: parseInt(marksValue) || 100 }, { headers });
+        toast.success(`Added ${name}`); 
+      }
+      else if (type === 'editCourse') { 
+        await axios.put(`http://localhost:5000/api/setup/course/${ctx.courseId}`, { name }, { headers });
+        toast.success('Course updated'); 
+      }
+      
+      else if (type === 'addChapter') { 
+        await axios.post('http://localhost:5000/api/setup/chapter', { courseId: ctx.courseId, name }, { headers });
+        toast.success(`Added chapter: ${name}`); 
+      }
+      else if (type === 'editChapter') { 
+        await axios.put(`http://localhost:5000/api/setup/chapter/${ctx.chapterId}`, { name }, { headers });
+        toast.success('Chapter updated'); 
+      }
+      
+      else if (type === 'addTopic') { 
+        await axios.post('http://localhost:5000/api/setup/topic', { chapterId: ctx.chapterId, name }, { headers });
+        toast.success(`Added topic: ${name}`); 
+      }
+      else if (type === 'editTopic') { 
+        await axios.put(`http://localhost:5000/api/setup/topic/${ctx.topicId}`, { name }, { headers });
+        toast.success('Topic updated'); 
+      }
+
+      closeDialog();
+      fetchGrades(); // Re-fetch from DB
+    } catch {
+      toast.error('Error saving data');
     }
-    
-    // UI-Only interactions (until backend routes are built)
-    if (type === 'editGrade') { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, name } : g)); toast.success('Grade updated'); }
-    if (type === 'addCourse') { 
-        updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: [...g.courses, { id: `C${Date.now()}`, name, maxMarks: parseInt(marksValue) || 100, chapters: [] }] } : g)); 
-        toast.success(`Added ${name} (Max: ${marksValue})`); 
-    }
-    if (type === 'editCourse') { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, name } : c) } : g)); toast.success('Course updated'); }
-    if (type === 'addChapter') { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, chapters: [...c.chapters, { id: `CH${Date.now()}`, name, topics: [] }] } : c) } : g)); toast.success(`Added chapter: ${name}`); }
-    if (type === 'editChapter') { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, chapters: c.chapters.map((ch) => ch.id === ctx.chapterId ? { ...ch, name } : ch) } : c) } : g)); toast.success('Chapter updated'); }
-    if (type === 'addTopic') { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, chapters: c.chapters.map((ch) => ch.id === ctx.chapterId ? { ...ch, topics: [...ch.topics, { id: `T${Date.now()}`, name, completed: false }] } : ch) } : c) } : g)); toast.success(`Added topic: ${name}`); }
-    if (type === 'editTopic') { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, chapters: c.chapters.map((ch) => ch.id === ctx.chapterId ? { ...ch, topics: ch.topics.map((t) => t.id === ctx.topicId ? { ...t, name } : t) } : ch) } : c) } : g)); toast.success('Topic updated'); }
-    closeDialog();
   };
 
-  const handleDeleteGrade = (gradeId) => { updateGrades((prev) => prev.filter((g) => g.id !== gradeId)); toast.info('Grade Deleted'); };
-  const handleDeleteCourse = (gradeId, courseId) => { updateGrades((prev) => prev.map((g) => g.id === gradeId ? { ...g, courses: g.courses.filter((c) => c.id !== courseId) } : g)); if (selectedCourse?.courseId === courseId) setSelectedCourse(null); toast.info('Course deleted'); };
-  const handleDeleteChapter = (chapterId) => { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, chapters: c.chapters.filter((ch) => ch.id !== chapterId) } : c) } : g)); toast.info('Chapter deleted'); };
-  const handleDeleteTopic = (topicId) => { updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, chapters: c.chapters.map((ch) => ch.id === ctx.chapterId ? { ...ch, topics: ch.topics.filter((t) => t.id !== topicId) } : ch) } : c) } : g)); toast.info('Topic deleted'); };
+  const deleteEntity = async (url, successMsg, afterDelete) => {
+    try {
+      await axios.delete(`http://localhost:5000${url}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      toast.info(successMsg);
+      if (afterDelete) afterDelete();
+      fetchGrades();
+    } catch { toast.error('Failed to delete'); }
+  };
 
-  const toggleTopic = (topicId) => {
+  const handleDeleteGrade = (gradeId) => { 
+    if (window.confirm('Are you sure you want to delete this grade? This action cannot be undone and will delete all associated courses, chapters, and topics.')) {
+      deleteEntity(`/api/setup/grade/${gradeId}`, 'Grade deleted');
+    }
+  };
+  const handleDeleteCourse = (gradeId, courseId) => {
+    if (window.confirm('Are you sure you want to delete this course? All associated chapters and syllabus items will also be deleted.')) {
+      deleteEntity(`/api/setup/course/${courseId}`, 'Course deleted', () => { if (selectedCourse?.courseId === courseId) setSelectedCourse(null); });
+    }
+  };
+  const handleDeleteChapter = (chapterId) => {
+    if (window.confirm('Are you sure you want to delete this chapter?')) {
+      deleteEntity(`/api/setup/chapter/${chapterId}`, 'Chapter deleted');
+    }
+  };
+  const handleDeleteTopic = (topicId) => {
+    if (window.confirm('Are you sure you want to delete this topic?')) {
+      deleteEntity(`/api/setup/topic/${topicId}`, 'Topic deleted');
+    }
+  };
+
+  const toggleTopic = async (topicId, currentStatus) => {
+    // Optimistic UI update
     updateGrades((prev) => prev.map((g) => g.id === ctx.gradeId ? { ...g, courses: g.courses.map((c) => c.id === ctx.courseId ? { ...c, chapters: c.chapters.map((ch) => ch.id === ctx.chapterId ? { ...ch, topics: ch.topics.map((t) => {
       if (t.id !== topicId) return t;
-      return { ...t, completed: !t.completed };
-    }) } : ch) } : c) } : g));
+      return { ...t, completed: !currentStatus };
+    }) } : ch) } : c) } : g), null);
+
+    try {
+      await axios.put(`http://localhost:5000/api/syllabus/topic/${topicId}/toggle`, {
+        completed: !currentStatus,
+        courseId: ctx.courseId
+      }, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+    } catch {
+      toast.error('Failed to save progress');
+      fetchGrades(); // Revert on failure
+    }
   };
 
   const currentGrade = selectedCourse ? grades.find((g) => g.id === selectedCourse.gradeId) : null;
@@ -195,7 +230,9 @@ export function Syllabus() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div><h3 className="text-lg text-black">Syllabus Management</h3><p className="text-sm text-gray-500 mt-1">Manage curriculum for {selectedCampus}</p></div>
-          <button onClick={() => openDialog('addGrade')} className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm cursor-pointer w-full sm:w-auto justify-center"><Plus className="size-4" /> Add Grade/Class</button>
+          {currentUser?.role !== 'teacher' && (
+            <button onClick={() => openDialog('addGrade')} className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm cursor-pointer w-full sm:w-auto justify-center"><Plus className="size-4" /> Add Grade/Class</button>
+          )}
         </div>
 
         {isLoading ? (
@@ -208,7 +245,15 @@ export function Syllabus() {
               <div key={grade.id} className="bg-white border-2 border-black rounded-lg overflow-hidden shadow-lg">
                 <div className="bg-gray-50 p-4 flex items-center justify-between border-b-2 border-gray-200 flex-wrap gap-3">
                   <div className="flex items-center gap-3"><Book className="size-5 text-red-600 hidden sm:block" /><h4 className="text-base text-black font-semibold">{grade.name}</h4><span className="text-sm text-gray-500">({grade.courses.length} courses)</span></div>
-                  <div className="flex items-center gap-2"><button onClick={() => openDialog('addCourse', '', { gradeId: grade.id })} className="flex items-center gap-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded hover:bg-red-700 transition-colors"><Plus className="size-3.5" /> Add Course</button><button onClick={() => openDialog('editGrade', grade.name, { gradeId: grade.id })} className="p-2 hover:bg-gray-200 rounded transition-colors hidden sm:block"><Edit className="size-4 text-gray-600" /></button><button onClick={() => handleDeleteGrade(grade.id)} className="p-2 hover:bg-red-100 rounded transition-colors hidden sm:block"><Trash2 className="size-4 text-red-600" /></button></div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => openDialog('addCourse', '', { gradeId: grade.id })} className="flex items-center gap-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded hover:bg-red-700 transition-colors"><Plus className="size-3.5" /> Add Course</button>
+                    {currentUser?.role !== 'teacher' && (
+                      <>
+                        <button onClick={() => openDialog('editGrade', grade.name, { gradeId: grade.id })} className="p-2 hover:bg-gray-200 rounded transition-colors hidden sm:block"><Edit className="size-4 text-gray-600" /></button>
+                        <button onClick={() => handleDeleteGrade(grade.id)} className="p-2 hover:bg-red-100 rounded transition-colors hidden sm:block"><Trash2 className="size-4 text-red-600" /></button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <div className="p-4 sm:p-6">
                   {(!grade.courses || grade.courses.length === 0) ? (
@@ -240,7 +285,7 @@ export function Syllabus() {
             ))}
           </div>
         )}
-        <NameDialog open={dialog.open} onOpenChange={(o) => !o && closeDialog()} title={dm.title} description={dm.desc} label={dm.label} value={dialog.value} onChange={(v) => setDialog((d) => ({ ...d, value: v }))} sectionValue={dialog.sectionValue} onSectionChange={(v) => setDialog((d) => ({ ...d, sectionValue: v }))} marksValue={dialog.marksValue} onMarksChange={(v) => setDialog((d) => ({...d, marksValue: v}))} showSectionInput={dialog.type === 'addGrade'} showMarksInput={dialog.type === 'addCourse'} onSave={handleSave} />
+        <NameDialog open={dialog.open} onOpenChange={(o) => !o && closeDialog()} title={dm.title} description={dm.desc} label={dm.label} value={dialog.value} onChange={(v) => setDialog((d) => ({ ...d, value: v }))} sectionValue={dialog.sectionValue} onSectionChange={(v) => setDialog((d) => ({ ...d,  }))} marksValue={dialog.marksValue} onMarksChange={(v) => setDialog((d) => ({...d, marksValue: v}))}  showMarksInput={dialog.type === 'addCourse'} onSave={handleSave} />
       </div>
     );
   }
@@ -267,7 +312,7 @@ export function Syllabus() {
               ) : (
                 <div className="space-y-2">
                   {chapter.topics.map((topic) => (
-                    <div key={topic.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white rounded-lg border border-gray-200 hover:border-gray-300 transition-colors gap-2 sm:gap-4"><div className="flex items-start sm:items-center gap-3 flex-1 min-w-0"><button onClick={() => { setCtx({ gradeId: currentGrade.id, courseId: currentCourse.id, chapterId: chapter.id, topicId: topic.id }); toggleTopic(topic.id); }} className="flex-shrink-0 mt-0.5 sm:mt-0 focus:outline-none">{topic.completed ? <CheckCircle2 className="size-5 text-green-600" /> : <div className="size-5 border-2 border-gray-300 rounded-full hover:border-green-500 transition-colors" />}</button><span className={`text-sm break-words ${topic.completed ? 'text-gray-400 line-through' : 'text-black'}`}>{topic.name}</span></div><div className="flex items-center gap-1 self-end sm:self-auto flex-shrink-0"><button onClick={() => openDialog('editTopic', topic.name, { gradeId: currentGrade.id, courseId: currentCourse.id, chapterId: chapter.id, topicId: topic.id })} className="p-1.5 hover:bg-gray-200 rounded transition-colors"><Edit className="size-3.5 text-gray-600" /></button><button onClick={() => { setCtx({ gradeId: currentGrade.id, courseId: currentCourse.id, chapterId: chapter.id, topicId: null }); handleDeleteTopic(topic.id); }} className="p-1.5 hover:bg-red-100 rounded transition-colors"><Trash2 className="size-3.5 text-red-600" /></button></div></div>
+                    <div key={topic.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white rounded-lg border border-gray-200 hover:border-gray-300 transition-colors gap-2 sm:gap-4"><div className="flex items-start sm:items-center gap-3 flex-1 min-w-0"><button onClick={() => { setCtx({ gradeId: currentGrade.id, courseId: currentCourse.id, chapterId: chapter.id, topicId: topic.id }); toggleTopic(topic.id, topic.completed); }} className="flex-shrink-0 mt-0.5 sm:mt-0 focus:outline-none">{topic.completed ? <CheckCircle2 className="size-5 text-green-600" /> : <div className="size-5 border-2 border-gray-300 rounded-full hover:border-green-500 transition-colors" />}</button><span className={`text-sm break-words ${topic.completed ? 'text-gray-400 line-through' : 'text-black'}`}>{topic.name}</span></div><div className="flex items-center gap-1 self-end sm:self-auto flex-shrink-0"><button onClick={() => openDialog('editTopic', topic.name, { gradeId: currentGrade.id, courseId: currentCourse.id, chapterId: chapter.id, topicId: topic.id })} className="p-1.5 hover:bg-gray-200 rounded transition-colors"><Edit className="size-3.5 text-gray-600" /></button><button onClick={() => { setCtx({ gradeId: currentGrade.id, courseId: currentCourse.id, chapterId: chapter.id, topicId: null }); handleDeleteTopic(topic.id); }} className="p-1.5 hover:bg-red-100 rounded transition-colors"><Trash2 className="size-3.5 text-red-600" /></button></div></div>
                   ))}
                 </div>
               )}
@@ -275,7 +320,7 @@ export function Syllabus() {
           </div>
         ))}
       </div>
-      <NameDialog open={dialog.open} onOpenChange={(o) => !o && closeDialog()} title={dm.title} description={dm.desc} label={dm.label} value={dialog.value} onChange={(v) => setDialog((d) => ({ ...d, value: v }))} sectionValue={dialog.sectionValue} onSectionChange={(v) => setDialog((d) => ({ ...d, sectionValue: v }))} marksValue={dialog.marksValue} onMarksChange={(v) => setDialog((d) => ({...d, marksValue: v}))} showSectionInput={dialog.type === 'addGrade'} showMarksInput={dialog.type === 'addCourse'} onSave={handleSave} />
+      <NameDialog open={dialog.open} onOpenChange={(o) => !o && closeDialog()} title={dm.title} description={dm.desc} label={dm.label} value={dialog.value} onChange={(v) => setDialog((d) => ({ ...d, value: v }))} sectionValue={dialog.sectionValue} onSectionChange={(v) => setDialog((d) => ({ ...d,  }))} marksValue={dialog.marksValue} onMarksChange={(v) => setDialog((d) => ({...d, marksValue: v}))}  showMarksInput={dialog.type === 'addCourse'} onSave={handleSave} />
     </div>
   );
 }

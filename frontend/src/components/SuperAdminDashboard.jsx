@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRegistration } from './RegistrationContext.jsx';
 import {
   CheckCircle, XCircle, UserCheck, ShieldAlert,
@@ -17,25 +17,41 @@ function formatDate(dateString) {
 }
 
 export function SuperAdminDashboard() {
-  const { registrationRequests, approveRequest, rejectRequest } = useRegistration();
+  const { registrationRequests, fetchRequests, approveRequest, rejectRequest } = useRegistration();
   const toast = useToast();
+
+  useEffect(() => {
+    fetchRequests();
+  }, [fetchRequests]);
 
   const pending  = registrationRequests.filter((r) => r.status === 'pending');
   const approved = registrationRequests.filter((r) => r.status === 'approved');
   const rejected = registrationRequests.filter((r) => r.status === 'rejected');
 
-  const handleApprove = (id, name) => {
-    approveRequest(id);
-    toast.success(`Approved registration for ${name}`, {
-      description: 'User has been granted access to the system.',
-    });
+  const handleApprove = async (id, name) => {
+    try {
+      await approveRequest(id);
+      toast.success(`Approved registration for ${name}`, {
+        description: 'User has been granted access to the system.',
+      });
+    } catch (err) {
+      toast.error(`Failed to approve ${name}`, {
+        description: 'Server error or invalid state.',
+      });
+    }
   };
 
-  const handleReject = (id, name) => {
-    rejectRequest(id, 'Application does not meet requirements');
-    toast.error(`Rejected registration for ${name}`, {
-      description: 'User has been notified of the decision.',
-    });
+  const handleReject = async (id, name) => {
+    try {
+      await rejectRequest(id, 'Application does not meet requirements');
+      toast.error(`Rejected registration for ${name}`, {
+        description: 'User has been notified of the decision.',
+      });
+    } catch (err) {
+      toast.error(`Failed to reject ${name}`, {
+        description: 'Server error or invalid state.',
+      });
+    }
   };
 
   return (
