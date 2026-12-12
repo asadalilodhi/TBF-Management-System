@@ -15,7 +15,7 @@ export function RegistrationScreen() {
   const toast = useToast();
 
   const [students, setStudents] = useState([]);
-  const [allClasses, setAllClasses] = useState([]); 
+  const [allClasses, setAllClasses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [savingId, setSavingId] = useState(null);
 
@@ -73,11 +73,11 @@ export function RegistrationScreen() {
         phone: dbStudent.guardian_phone || dbStudent.phone || '',
         dateOfBirth: dbStudent.date_of_birth ? dbStudent.date_of_birth.split('T')[0] : '',
         previousSchoolGrade: dbStudent.previous_school_grade || '',
-        previousSchoolResult: dbStudent.test_result || '', 
+        previousSchoolResult: dbStudent.test_result || '',
         tbsResultWritten: dbStudent.tbs_result_written || '',
         tbsResultInterview: dbStudent.tbs_result_interview || '',
         grade: dbStudent.grade_name || '',
-        
+
         dateOfTest: dbStudent.date_of_test ? dbStudent.date_of_test.split('T')[0] : '',
         status: dbStudent.admission_status || 'Pending',
         advanceFeeMonths: dbStudent.advance_fee_months || '',
@@ -142,7 +142,7 @@ export function RegistrationScreen() {
         gender: student.gender,
         campus: student.campus,
         grade: student.grade,
-        
+
         phone: student.phone,
         fatherName: student.fatherName,
         fatherCnic: student.fatherCnic,
@@ -180,9 +180,9 @@ export function RegistrationScreen() {
 
       const payload = {
         ...formData,
-        admissionNumber: formData.admissionNumber || `GR-${Math.floor(Math.random()*10000)}`,
+        admissionNumber: formData.admissionNumber || `GR-${Math.floor(Math.random() * 10000)}`,
         grade: gradePart,
-        
+
         admissionStatus: formData.admissionStatus,
         status: formData.status
       };
@@ -207,7 +207,7 @@ export function RegistrationScreen() {
     setShowAddModal(true);
   };
 
-  const filtered = students.filter(s => 
+  const filtered = students.filter(s =>
     selectedCampus === 'Both' || selectedCampus === 'All Campuses' || (s.campus && s.campus.includes(selectedCampus))
   );
 
@@ -276,7 +276,7 @@ export function RegistrationScreen() {
                 <td className="border-r border-gray-200 p-0">
                   <input type="date" value={s.dateOfBirth} onChange={e => handleCellChange(s.id, 'dateOfBirth', e.target.value)} className="w-full p-2 bg-transparent outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 text-center text-xs" />
                 </td>
-                
+
                 <td className="border-r border-gray-200 p-0 w-16">
                   <input type="text" value={s.previousSchoolGrade} onChange={e => handleCellChange(s.id, 'previousSchoolGrade', e.target.value)} className="w-full p-2 bg-transparent outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 text-center" />
                 </td>
@@ -298,7 +298,7 @@ export function RegistrationScreen() {
                 <td className="border-r border-gray-200 p-0">
                   <input type="date" value={s.dateOfTest} onChange={e => handleCellChange(s.id, 'dateOfTest', e.target.value)} className="w-full p-2 bg-transparent outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 text-center text-xs" />
                 </td>
-                
+
                 <td className="border-r border-gray-200 p-0">
                   <select value={s.status} onChange={e => handleCellChange(s.id, 'status', e.target.value)} className="w-full p-2 bg-transparent outline-none focus:bg-white text-xs">
                     <option value="Pending">Pending</option>
@@ -317,11 +317,11 @@ export function RegistrationScreen() {
                     <option value="May, June">May, June</option>
                   </select>
                 </td>
-                
+
                 <td className="border-r border-gray-200 p-0 w-20">
                   <input type="number" value={s.admissionCharges} onChange={e => handleCellChange(s.id, 'admissionCharges', e.target.value)} className="w-full p-2 bg-transparent outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 text-center" />
                 </td>
-                
+
                 <td className="p-1">
                   <Button size="sm" onClick={() => saveRow(s)} disabled={savingId === s.id} className="w-full h-8 px-2 bg-blue-600 hover:bg-blue-700 text-xs">
                     {savingId === s.id ? <RefreshCw className="size-3 animate-spin" /> : 'Save'}
@@ -329,7 +329,7 @@ export function RegistrationScreen() {
                 </td>
               </tr>
             ))}
-            
+
             {/* Totals Row */}
             <tr className="bg-gray-100 font-bold border-t-2 border-black text-center">
               <td colSpan={4} className="p-2 border-r border-gray-300 text-right">TOTAL</td>
@@ -353,76 +353,76 @@ export function RegistrationScreen() {
             <DialogTitle className="text-xl">Add New Registration</DialogTitle>
             <DialogDescription>Fill in the prospect details for the new academic year.</DialogDescription>
           </DialogHeader>
-          
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 py-6 px-4">
-            
+
             {/* Column 1: Core Details */}
             <div className="space-y-4">
               <h4 className="font-semibold text-black border-b pb-2">Student & Family Information</h4>
-              
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Full Name *</label>
-                  <input type="text" value={formData.fullName} onChange={(e) => setFormData({...formData, fullName: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.fullName} onChange={(e) => setFormData({ ...formData, fullName: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">GR Number (Optional)</label>
-                  <input type="text" placeholder="Auto-generated if empty" value={formData.admissionNumber} onChange={(e) => setFormData({...formData, admissionNumber: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" placeholder="Auto-generated if empty" value={formData.admissionNumber} onChange={(e) => setFormData({ ...formData, admissionNumber: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-sm text-gray-700 mb-1">Date of Birth</label>
-                    <input type="date" value={formData.dateOfBirth} onChange={(e) => setFormData({...formData, dateOfBirth: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-700 mb-1">Gender</label>
-                    <select value={formData.gender} onChange={(e) => setFormData({...formData, gender: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-700 mb-1">Contact No</label>
-                    <input type="tel" value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
-                  </div>
+                <div>
+                  <label className="block text-sm text-gray-700 mb-1">Date of Birth</label>
+                  <input type="date" value={formData.dateOfBirth} onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-700 mb-1">Gender</label>
+                  <select value={formData.gender} onChange={(e) => setFormData({ ...formData, gender: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-700 mb-1">Contact No</label>
+                  <input type="tel" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Father's Name</label>
-                  <input type="text" value={formData.fatherName} onChange={(e) => setFormData({...formData, fatherName: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.fatherName} onChange={(e) => setFormData({ ...formData, fatherName: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Father's CNIC</label>
-                  <input type="text" placeholder="XXXXX-XXXXXXX-X" value={formData.fatherCnic} onChange={(e) => setFormData({...formData, fatherCnic: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" placeholder="XXXXX-XXXXXXX-X" value={formData.fatherCnic} onChange={(e) => setFormData({ ...formData, fatherCnic: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Mother's Name</label>
-                  <input type="text" value={formData.motherName} onChange={(e) => setFormData({...formData, motherName: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.motherName} onChange={(e) => setFormData({ ...formData, motherName: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Address</label>
-                  <input type="text" value={formData.address} onChange={(e) => setFormData({...formData, address: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
               </div>
-              
+
               <div>
                 <label className="block text-sm text-gray-700 mb-1">Previous School Name</label>
-                <input type="text" value={formData.previousSchool} onChange={(e) => setFormData({...formData, previousSchool: e.target.value})} placeholder="e.g. City Public School" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                <input type="text" value={formData.previousSchool} onChange={(e) => setFormData({ ...formData, previousSchool: e.target.value })} placeholder="e.g. City Public School" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
               </div>
-              
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Prev School Grade</label>
-                  <input type="text" value={formData.previousSchoolGrade} onChange={(e) => setFormData({...formData, previousSchoolGrade: e.target.value})} placeholder="e.g. Nursery" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.previousSchoolGrade} onChange={(e) => setFormData({ ...formData, previousSchoolGrade: e.target.value })} placeholder="e.g. Nursery" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Prev School Result</label>
-                  <input type="text" value={formData.testResult} onChange={(e) => setFormData({...formData, testResult: e.target.value})} placeholder="e.g. A+" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.testResult} onChange={(e) => setFormData({ ...formData, testResult: e.target.value })} placeholder="e.g. A+" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
               </div>
             </div>
@@ -430,19 +430,19 @@ export function RegistrationScreen() {
             {/* Column 2: Admission Pipeline */}
             <div className="space-y-4">
               <h4 className="font-semibold text-black border-b pb-2">Admission & Finances</h4>
-              
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Campus *</label>
                   <select value={formData.campus} onChange={(e) => handleCampusChange(e.target.value)} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
                     {campuses.map(c => (
-                        <option key={c.id} value={c.name}>{c.name}</option>
+                      <option key={c.id} value={c.name}>{c.name}</option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Class to be Admitted *</label>
-                  <select value={formData.classSelection} onChange={(e) => setFormData(p => ({...p, classSelection: e.target.value}))} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg text-sm focus:border-red-600 outline-none">
+                  <select value={formData.classSelection} onChange={(e) => setFormData(p => ({ ...p, classSelection: e.target.value }))} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg text-sm focus:border-red-600 outline-none">
                     {formClassOptions.length === 0 ? (
                       <option value="">No classes configured</option>
                     ) : (
@@ -451,37 +451,37 @@ export function RegistrationScreen() {
                   </select>
                 </div>
               </div>
-              
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Registration Fee</label>
-                  <input type="number" value={formData.registrationFee} onChange={(e) => setFormData({...formData, registrationFee: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="number" value={formData.registrationFee} onChange={(e) => setFormData({ ...formData, registrationFee: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Date of Test</label>
-                  <input type="date" value={formData.dateOfTest} onChange={(e) => setFormData({...formData, dateOfTest: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="date" value={formData.dateOfTest} onChange={(e) => setFormData({ ...formData, dateOfTest: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">TBS Result (Written)</label>
-                  <input type="text" value={formData.tbsResultWritten} onChange={(e) => setFormData({...formData, tbsResultWritten: e.target.value})} placeholder="e.g. 85%" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.tbsResultWritten} onChange={(e) => setFormData({ ...formData, tbsResultWritten: e.target.value })} placeholder="e.g. 85%" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">TBS Result (Interview)</label>
-                  <input type="text" value={formData.tbsResultInterview} onChange={(e) => setFormData({...formData, tbsResultInterview: e.target.value})} placeholder="e.g. Good" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="text" value={formData.tbsResultInterview} onChange={(e) => setFormData({ ...formData, tbsResultInterview: e.target.value })} placeholder="e.g. Good" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Admission Charges</label>
-                  <input type="number" value={formData.admissionCharges} onChange={(e) => setFormData({...formData, admissionCharges: e.target.value})} placeholder="e.g. 5000" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
+                  <input type="number" value={formData.admissionCharges} onChange={(e) => setFormData({ ...formData, admissionCharges: e.target.value })} placeholder="e.g. 5000" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Advance Fee Months</label>
-                  <select value={formData.advanceFeeMonths} onChange={(e) => setFormData({...formData, advanceFeeMonths: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
+                  <select value={formData.advanceFeeMonths} onChange={(e) => setFormData({ ...formData, advanceFeeMonths: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
                     <option value="">- None -</option>
                     <option value="May">May</option>
                     <option value="June">June</option>
@@ -490,11 +490,11 @@ export function RegistrationScreen() {
                   </select>
                 </div>
               </div>
-              
+
               <div className="grid grid-cols-2 gap-2 pt-2 border-t mt-4">
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Admission Status</label>
-                  <select value={formData.admissionStatus} onChange={(e) => setFormData({...formData, admissionStatus: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
+                  <select value={formData.admissionStatus} onChange={(e) => setFormData({ ...formData, admissionStatus: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
                     <option value="Pending">Pending</option>
                     <option value="Waiting">Waiting</option>
                     <option value="Confirmed">Confirmed</option>
@@ -502,16 +502,16 @@ export function RegistrationScreen() {
                   </select>
                 </div>
                 <div>
-                 <label className="block text-sm text-gray-700 mb-1">Account Status</label>
-                 <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
+                  <label className="block text-sm text-gray-700 mb-1">Account Status</label>
+                  <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-red-600 outline-none text-sm">
                     <option value="Active">Active Student</option>
                     <option value="Inactive">Inactive / Alumni</option>
-                 </select>
+                  </select>
                 </div>
               </div>
             </div>
           </div>
-          
+
           <DialogFooter className="mt-4 border-t pt-4">
             <Button variant="outline" onClick={() => setShowAddModal(false)}>Cancel</Button>
             <Button onClick={handleAddSubmit} disabled={!formData.classSelection || !formData.fullName} className="bg-red-600 hover:bg-red-700 text-white disabled:opacity-50">
